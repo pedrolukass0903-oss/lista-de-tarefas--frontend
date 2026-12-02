@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lista de Tarefas - CRUD</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 600px;
+      margin: 40px auto;
+      padding: 0 16px;
+      background: #fafafa;
+      color: #222;
+    }
+    h1 { font-size: 24px; margin-bottom: 16px; }
+    form { display: flex; gap: 8px; margin-bottom: 16px; }
+    input[type="text"] {
+      flex: 1;
+      padding: 10px;
+      font-size: 15px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    button {
+      padding: 10px 14px;
+      font-size: 14px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+    }
+    button.secondary { background: #64748b; }
+    button.danger { background: #dc2626; }
+    #aviso { color: #dc2626; margin-bottom: 12px; min-height: 20px; font-weight: bold; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+    .tarefa-esq { display: flex; align-items: center; gap: 10px; flex: 1; }
+    .concluida { text-decoration: line-through; color: #888; }
+    .acoes { display: flex; gap: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Lista de Tarefas</h1>
+  <div id="aviso"></div>
+
+  <form id="formTarefa">
+    <input type="text" id="tituloInput" placeholder="Digite uma nova tarefa..." required>
+    <button type="submit" id="btnSalvar">Adicionar</button>
+    <button type="button" class="secondary" id="btnCancelar" style="display: none;">Cancelar</button>
+  </form>
+
+  <ul id="listaTarefas"></ul>
+
+  <script>
+    // Coloque aqui a URL do seu backend na Vercel (sem barra no final)
+    const API_URL = 'COLE_A_URL_DO_BACKEND_AQUI/tarefas';
+
+    let editandoId = null;
+
+    const form = document.getElementById('formTarefa');
+    const tituloInput = document.getElementById('tituloInput');
+    const btnSalvar = document.getElementById('btnSalvar');
+    const btnCancelar = document.getElementById('btnCancelar');
+    const lista = document.getElementById('listaTarefas');
+    const aviso = document.getElementById('aviso');
+
+    function mostrarAviso(texto) {
+      aviso.textContent = texto || '';
+    }
+
+    async function carregarTarefas() {
+      mostrarAviso('');
+      try {
+        const res = await fetch(API_URL);
+        const dados = await res.json();
+        if (!res.ok) throw new Error(dados.erro || 'Erro ao carregar tarefas');
+
+        lista.innerHTML = '';
+        dados.forEach((tarefa) => {
+          const li = document.createElement('li');
+
+          const esq = document.createElement('div');
+          esq.className = 'tarefa-esq';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = Boolean(tarefa.concluida);
+          checkbox.addEventListener('change', () => alternarConcluida(tarefa.id, checkbox.checked));
+
+          const span = document.createElement('span');
+          span.textContent = tarefa.titulo;
+          if (tarefa.concluida) span.className = 'concluida';
+
+          esq.appendChild(checkbox);
+          esq.appendChild(span);
+
+          const acoes = document.createElement('div');
+          acoes.className = 'acoes';
+
+          const btnEditar = document.createElement('button');
+          btnEditar.type = 'button';
+          btnEditar.className = 'secondary';
+          btnEditar.textContent = 'Editar';
+          btnEditar.addEventListener('click', () => iniciarEdicao(tarefa));
+
+          const btnExcluir = document.createElement('button');
+          btnExcluir.type = 'button';
+          btnExcluir.className = 'danger';
+          btnExcluir.textContent = 'Excluir';
+          btnExcluir.addEventListener('click', () => excluirTarefa(tarefa.id));
+
+          acoes.appendChild(btnEditar);
+          acoes.appendChild(btnExcluir);
+
+          li.appendChild(esq);
+          li.appendChild(acoes);
+          lista.appendChild(li);
+        });
+      } catch (err) {
+        mostrarAviso('Falha ao conectar com a API: ' + err.message);
+      }
+    }
+
+    function iniciarEdicao(tarefa) {
+      editandoId = tarefa.id;
+      tituloInput.value = tarefa.titulo;
+      btnSalvar.textContent = 'Salvar';
+      btnCancelar.style.display = 'inline-block';
+      tituloInput.focus();
+    }
+
+    function cancelarEdicao() {
+      editandoId = null;
+      tituloInput.value = '';
+      btnSalvar.textContent = 'Adicionar';
+      btnCancelar.style.display = 'none';
+    }
+
+    btnCancelar.addEventListener('click', cancelarEdicao);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      mostrarAviso('');
+
+      const titulo = tituloInput.value.trim();
+      if (!titulo) return;
+
+      try {
+        const url = editandoId ? `${API_URL}/${editandoId}` : API_URL;
+        const method = editandoId ? 'PUT' : 'POST';
+
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ titulo })
+        });
+
+        const dados = await res.json();
+        if (!res.ok) throw new Error(dados.erro || 'Erro ao salvar tarefa');
+
+        cancelarEdicao();
+        await carregarTarefas();
+      } catch (err) {
+        mostrarAviso('Erro ao salvar: ' + err.message);
+      }
+    });
+
+    async function alternarConcluida(id, concluida) {
+      mostrarAviso('');
+      try {
+        const res = await fetch(`${API_URL}/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ concluida })
+        });
+        if (!res.ok) throw new Error('Erro ao atualizar status');
+        await carregarTarefas();
+      } catch (err) {
+        mostrarAviso('Erro ao atualizar tarefa: ' + err.message);
+      }
+    }
+
+    async function excluirTarefa(id) {
+      mostrarAviso('');
+      try {
+        const res = await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Erro ao excluir tarefa');
+        if (editandoId === id) cancelarEdicao();
+        await carregarTarefas();
+      } catch (err) {
+        mostrarAviso('Erro ao excluir: ' + err.message);
+      }
+    }
+
+    carregarTarefas();
+  </script>
+</body>
+</html>
